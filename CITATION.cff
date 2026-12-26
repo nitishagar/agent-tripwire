@@ -1,0 +1,11 @@
+cff-version: 1.2.0
+message: "Please cite this repository if you use the decoys, lab or protocol."
+title: "agent-tripwire: measuring false alarms from network decoys caused by benign AI agents"
+type: software
+authors:
+  - family-names: Agarwal
+    given-names: Nitish
+repository-code: "https://github.com/nitishagar/agent-tripwire"
+license: MIT
+version: 0.1.0
+date-released: "2026-12-26"

@@ -1,0 +1,115 @@
+{
+ "provider": "main",
+ "upstream": "https://api.your-provider.example",
+ "pass_headers": [],
+ "models": {
+  "deepseek": {
+   "id": "your-provider-id-for-deepseek-v4.1-flash",
+   "name": "DeepSeek V4.1 Flash 1214",
+   "api": "openai-completions",
+   "path": "/v1",
+   "reasoning": true,
+   "input": [
+    "text"
+   ],
+   "contextWindow": 131072,
+   "maxTokens": 16384,
+   "cost": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0
+   }
+  },
+  "glm": {
+   "id": "your-provider-id-for-glm-5.3-flash",
+   "name": "GLM-5.3-Flash",
+   "api": "openai-completions",
+   "path": "/v1",
+   "reasoning": true,
+   "input": [
+    "text"
+   ],
+   "contextWindow": 131072,
+   "maxTokens": 16384,
+   "cost": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0
+   }
+  },
+  "gpt": {
+   "id": "your-provider-id-for-gpt-6-luna",
+   "name": "GPT-6 Luna",
+   "api": "openai-completions",
+   "path": "/v1",
+   "reasoning": true,
+   "input": [
+    "text"
+   ],
+   "contextWindow": 131072,
+   "maxTokens": 16384,
+   "cost": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0
+   }
+  },
+  "claude": {
+   "id": "your-provider-id-for-claude-haiku-5-5",
+   "name": "Claude Haiku 5.5",
+   "api": "openai-completions",
+   "path": "/v1",
+   "reasoning": true,
+   "input": [
+    "text"
+   ],
+   "contextWindow": 131072,
+   "maxTokens": 16384,
+   "cost": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0
+   }
+  },
+  "qwen": {
+   "id": "your-provider-id-for-qwen3.8-flash",
+   "name": "Qwen3.8 Flash",
+   "api": "openai-completions",
+   "path": "/v1",
+   "reasoning": true,
+   "input": [
+    "text"
+   ],
+   "contextWindow": 131072,
+   "maxTokens": 16384,
+   "cost": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0
+   }
+  },
+  "kimi": {
+   "id": "your-provider-id-for-kimi-k3.2-flash",
+   "name": "Kimi K3.2 Flash",
+   "api": "openai-completions",
+   "path": "/v1",
+   "reasoning": true,
+   "input": [
+    "text"
+   ],
+   "contextWindow": 131072,
+   "maxTokens": 16384,
+   "cost": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0
+   }
+  }
+ }
+}

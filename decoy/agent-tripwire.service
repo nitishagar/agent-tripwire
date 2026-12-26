@@ -1,0 +1,17 @@
+# User service: install to ~/.config/systemd/user/ (no root needed; `loginctl enable-linger` starts it at boot)
+[Unit]
+Description=agent-tripwire decoy services
+StartLimitIntervalSec=0
+
+[Service]
+# Set TRIPWIRE_BIND to this machine's LAN address in ~/.config/agent-tripwire.env
+EnvironmentFile=%h/.config/agent-tripwire.env
+ExecStart=/usr/bin/python3 -I %h/agent-tripwire/tripwire.py --bind ${TRIPWIRE_BIND} --log %h/agent-tripwire/events.jsonl --peers %h/agent-tripwire/peers.private.json
+Restart=always
+RestartSec=30
+UMask=0077
+MemoryMax=64M
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target
