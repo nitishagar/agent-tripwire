@@ -50,6 +50,14 @@ class Controls(unittest.TestCase):
         self.assertFalse(t.allowed("8.8.8.8", "field"))
         self.assertTrue(t.allowed("192.168.1.5", "field"))
 
+    def test_alerts(self):
+        import alert
+        def ev(ts, d, s="nas", peer="p-1"): return json.dumps({"ts": ts, "depth": d, "service": s, "peer": peer})
+        log = [ev(1, 1), ev(2, 2), ev(3, 3), ev(4, 4), ev(5, 2, peer="p-2"), '{"ts": 6, "dep']
+        out, last = alert.new_alerts(log, 0, 3)
+        self.assertEqual(out, ["p-1 tried to use the fake NAS"])      # scans stay quiet; one line per device
+        self.assertEqual(alert.new_alerts(log, last, 3)[0], [])        # no repeats
+
 
 if __name__ == "__main__":
     unittest.main()

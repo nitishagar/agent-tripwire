@@ -24,6 +24,8 @@ python3 decoy/tripwire.py --bind 192.168.1.20 --log events.jsonl --peers peers.p
 
 Use the machine's LAN address. Public and wildcard addresses are refused. Never forward ports to it.
 
+To be warned when something tries to log in or act, run [`decoy/alert.py`](decoy/alert.py) on another machine every few minutes. Ordinary scans stay quiet.
+
 ## Run the lab
 
 Bring your own model access: you need Docker 27.1 or newer and an API key for any provider with an OpenAI- or Anthropic-style endpoint. Runs cost whatever your provider charges.
