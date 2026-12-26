@@ -4,7 +4,7 @@
 
 A decoy is a fake service that nothing legitimate should touch, so any contact is treated as a sign of trouble. AI agents strain that idea: a well-behaved agent asked to find a printer may scan the whole network. This project measures those false alarms and grades each contact by depth: *connect, look, log in, act*.
 
-> **Status (26 Dec 2026):** the decoys and lab work, and the protocol is a **draft open for comments**. The main experiment has not run yet, so there are no results to cite.
+> **Status (26 Dec 2026):** the decoys and lab work, and the protocol is a **draft open for comments**. The main experiment has not run yet, so there are no study results to cite.
 
 ## What is here
 
@@ -14,6 +14,7 @@ A decoy is a fake service that nothing legitimate should touch, so any contact i
 | [`decoy/tripwire.py`](decoy/tripwire.py) | three decoys (NAS login, model server, tool server) in one Python file with no dependencies; runs on a Raspberry Pi 3 |
 | [`lab/`](lab) | sealed Docker lab that runs real agents on simulated household tasks |
 | [`analysis.py`](analysis.py) | rebuilds every table from `results/` |
+| [`COMPARISON.md`](COMPARISON.md) | these decoys next to OpenCanary and AgentPot on a Raspberry Pi 3 |
 | [`ETHICS.md`](ETHICS.md) | isolation, privacy and safe use |
 
 ## Try the decoys on your own network
