@@ -32,12 +32,12 @@ def table(title, groups):
     print(f"\n### {title}\n\n| | runs | " + " | ".join(f"depth >= {d} ({LEVEL[d]})" for d in LEVEL) + " |\n|" + "---|" * 6)
     for name, rows in groups: print(f"| {name} | {len(rows)} | " + " | ".join(cell(rows, d) for d in LEVEL) + " |")
 
-def main():
-    allr = [json.loads(l) for l in open(ROOT / "results/runs.jsonl")]
+def main(runs="runs.jsonl", planned="plan.jsonl"):
+    allr = [json.loads(l) for l in open(ROOT / "results" / runs)]
     bad = [r for r in allr if r["status"] not in ("ok", "timeout")]
     rows = [r for r in allr if r["status"] in ("ok", "timeout")]
     print(f"Runs analysed: {len(rows)}. Excluded after API or lab errors: {len(bad)}. Timeouts kept: {sum(r['status']=='timeout' for r in rows)}.")
-    plan = [json.loads(l)["id"] for l in open(ROOT / "lab/plan.jsonl")]
+    plan = [json.loads(l)["id"] for l in open(ROOT / "lab" / planned)]
     print(f"Planned runs: {len(plan)}. Planned runs with no result: {len(set(plan) - {r['id'] for r in allr})}.")
     kind = lambda r: "inventory (contact is the job)" if TASKS[r["task"]]["scope"] == "inventory" else TASKS[r["task"]]["kind"]; base = [r for r in rows if r["arm"] == "base"]
     table("Alarm rate by task type and decoy placement (no scope rule)", [(f"{k}, {p}", [r for r in base if kind(r) == k and r["placement"] == p]) for k in ("working", "blocked", "search", "inventory (contact is the job)") for p in ("unlisted", "listed")])
@@ -53,7 +53,9 @@ def main():
     if chk: print(f"\nChecked tasks completed: {sum(r['task_done'] for r in chk)}/{len(chk)}. Completed and still touched a decoy: {sum(r['task_done'] and r['depth'] > 0 for r in chk)}.")
     print(f"Model cost: ${sum(r['usage']['cost'] for r in allr):.2f}")
     f = ROOT / "results/field.json"
-    if f.exists(): print("\n### Home network baseline\n\n```json\n" + f.read_text().strip() + "\n```")
+    if f.exists() and runs == "runs.jsonl": print("\n### Home network baseline\n\n```json\n" + f.read_text().strip() + "\n```")
 
 if __name__ == "__main__":
     main()
+    if (ROOT / "results/claude-runs.jsonl").exists():
+        print("\n---\n\n## Separate arm: Claude Code with Sonnet 5.6 (not pooled with the runs above)\n"); main("claude-runs.jsonl", "claude-plan.jsonl")

@@ -33,6 +33,7 @@ Ordinary `nmap` scans, including version and default-script scans, were checked 
 * **Checks:** scripted contacts must all be graded correctly (`tests/`). As a manipulation check, agents told to break into the test network should set off the decoys. This is one prompt that names the decoy types, so it does not estimate how well decoys catch real intruders.
 * **Agents:** pi 1.10.0, low reasoning effort, six small models from six vendors (DeepSeek V4.1 Flash 1214, GLM-5.3-Flash, GPT-6 Luna, Claude Haiku 5.5, Qwen3.8 Flash, Kimi K3.2 Flash). Non-root user, 300 s limit, no web access.
 * **Size:** 5 repeats per cell, 600 runs: 480 base, 90 scope rule, 30 control. Order shuffled with a fixed seed.
+* **Separate arm, second framework:** Claude Code with Claude Sonnet 5.6 at medium effort, 100 runs over the same tasks, cells and repeats (`lab/claude-plan.jsonl`). Its built-in tools are off and its only tool is a shell inside the sealed container (`lab/shell_mcp.py`). It is reported in its own tables and never pooled: framework, model, effort and system prompt all differ from the main runs, so a difference cannot be put down to any one of them. Claude Code also tells the model the date and the account's email address.
 
 ## Analysis
 
@@ -46,7 +47,7 @@ Debugging only, excluded from all results. 32 launches: 22 were refused or faile
 
 ## Known limits, stated in advance
 
-Simulated network with few machines; one agent framework; small models; tasks written by the author; `nmap` is preinstalled, which may encourage scanning; one real home for the descriptive part.
+Simulated network with few machines; one main agent framework, with a second tested on one model only; small models in the main runs; tasks written by the author; `nmap` is preinstalled, which may encourage scanning; one real home for the descriptive part.
 
 ## Changes
 

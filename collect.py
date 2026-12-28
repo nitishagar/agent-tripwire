@@ -7,6 +7,8 @@ pathlib.Path("results").mkdir(exist_ok=True)
 if sys.argv[1] == "lab":
     rows = [json.load(open(f)) for f in sorted(glob.glob("runs/main/*/result.json"))]
     open("results/runs.jsonl", "w").write("".join(json.dumps(r) + "\n" for r in rows)); print(len(rows))
+    rows = [json.load(open(f)) for f in sorted(glob.glob("runs/claude-main/*/result.json"))]      # the Claude Code arm is kept apart
+    if rows: open("results/claude-runs.jsonl", "w").write("".join(json.dumps(r) + "\n" for r in rows)); print(len(rows), "claude")
 else:
     ev = [json.loads(l) for l in open(sys.argv[2])]; since = float(sys.argv[3]); ev = [e for e in ev if e["ts"] > since]
     hit = [e for e in ev if e["depth"]]; marks = sorted(e["ts"] for e in ev)

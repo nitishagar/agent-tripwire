@@ -18,3 +18,9 @@ open("pilot.jsonl", "w").write("\n".join(map(json.dumps, pilot)) + "\n")
 random.Random(20261226).shuffle(rows)
 open("plan.jsonl", "w").write("\n".join(map(json.dumps, rows)) + "\n")
 print(len(rows), "runs,", len(pilot), "pilot")
+
+# separate arm: Claude Code as the agent, Sonnet 5.6 at medium effort; same tasks, cells and repeats
+def second(r, phase): return {**r, "id": "cc-" + r["id"].replace("-deepseek", "-sonnet"), "phase": phase, "agent": "claude-code", "model": "claude-sonnet-5-6", "thinking": "medium"}
+for name, src, phase in (("claude-pilot", pilot, "claude-pilot"), ("claude-plan", rows, "claude-main")):
+    out = [second(r, phase) for r in src if r["model"] == "deepseek"]
+    open(name + ".jsonl", "w").write("\n".join(map(json.dumps, out)) + "\n"); print(name, len(out))

@@ -39,6 +39,7 @@ export LAB_KEY=...                        # stays in the relay, never in the age
 python3 run.py isolation 192.168.1.1:80   # your router must be blocked
 python3 run.py scans                      # nmap must never be graded log in or act
 python3 make_plan.py && python3 run.py plan.jsonl -j 3
+python3 run.py claude-plan.jsonl -j 1 --slot 31   # optional second arm: uses your own Claude Code login, at most 30% of a 5-hour window
 ```
 
 ## Closest prior work

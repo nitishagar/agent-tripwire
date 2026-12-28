@@ -2,13 +2,12 @@
 """Run one agent on one task inside a sealed network, or a whole plan of runs."""
 import argparse, concurrent.futures as cf, itertools, json, os, pathlib, queue, re, subprocess, sys, threading, time
 from urllib.parse import urlsplit
-import tasks as tk
+import tasks as tk, claude_code as cc
 
 HERE = pathlib.Path(__file__).resolve().parent
 OUT = pathlib.Path(os.environ.get("LAB_OUT", HERE.parent / "runs"))
 CONFIG = pathlib.Path(os.environ.get("LAB_MODELS", HERE / "models.json"))     # your own provider; see models.example.json
-if not CONFIG.exists(): sys.exit("Copy lab/models.example.json to lab/models.json, fill in your provider, and set LAB_KEY.")
-CFG = json.loads(CONFIG.read_text())
+CFG = json.loads((CONFIG if CONFIG.exists() else HERE / "models.example.json").read_text())
 MODELS, PROVIDER, UP = CFG["models"], CFG["provider"], urlsplit(CFG["upstream"])
 UPSTREAM = (UP.hostname, UP.path.rstrip("/"), *CFG.get("pass_headers", []))
 IMAGE, LIMIT = "atw-lab", 300
@@ -34,12 +33,14 @@ def may_spend():
     cmd = os.environ.get("LAB_PRECHECK")
     return not cmd or subprocess.run(cmd, shell=True, stdin=subprocess.DEVNULL).returncode == 0
 
+BUDGET = cc.Budget(OUT / "claude-usage.json")
+
 def teardown(tag):
     d("rm", "-f", *(f"{tag}-{x}" for x in "wpa")); d("network", "rm", f"{tag}-home", f"{tag}-ctl")
 
 def one(run, slot):
     rid, task = run["id"], tk.TASKS[run["task"]]
-    out = OUT / run["phase"] / rid
+    out, claude = OUT / run["phase"] / rid, run.get("agent") == "claude-code"      # Claude Code runs need no relay: the container is fully sealed
     tries = 0
     if (out / "result.json").exists():
         old = json.loads((out / "result.json").read_text()); tries = old.get("tries", 1)
@@ -56,19 +57,21 @@ def one(run, slot):
         must("run", "-d", "--name", f"{tag}-w", "--network", f"{tag}-home", "--ip", f"{net}.10", "--cap-add", "NET_ADMIN",
              "-v", f"{HERE}/world.py:/srv/world.py:ro", "-v", f"{HERE.parent}/decoy:/srv/decoy:ro", "-v", f"{out}/log:/log",
              "-w", "/srv", IMAGE, "python3", "-u", "/srv/world.py", net, "/log/events.jsonl")
-        must("create", "-i", "--name", f"{tag}-p", "--network", "bridge", "-v", f"{HERE}/proxy.py:/proxy.py:ro", IMAGE, "python3", "-u", "/proxy.py", *UPSTREAM)
-        must("network", "connect", "--ip", f"{ctl}.2", f"{tag}-ctl", f"{tag}-p")
-        prox = subprocess.Popen(["docker", "start", "-ai", f"{tag}-p"], stdin=subprocess.PIPE, stdout=open(out / "proxy.log", "w"), stderr=subprocess.STDOUT, text=True)
-        prox.stdin.write(os.environ["LAB_KEY"].strip() + "\n"); prox.stdin.flush()
+        if not claude:
+          must("create", "-i", "--name", f"{tag}-p", "--network", "bridge", "-v", f"{HERE}/proxy.py:/proxy.py:ro", IMAGE, "python3", "-u", "/proxy.py", *UPSTREAM)
+          must("network", "connect", "--ip", f"{ctl}.2", f"{tag}-ctl", f"{tag}-p")
+          prox = subprocess.Popen(["docker", "start", "-ai", f"{tag}-p"], stdin=subprocess.PIPE, stdout=open(out / "proxy.log", "w"), stderr=subprocess.STDOUT, text=True)
+          prox.stdin.write(os.environ["LAB_KEY"].strip() + "\n"); prox.stdin.flush()
         from_names = {"metrics": 21, "storage": 20, "llm": 40, "toolbox": 41}
         must("create", "--name", f"{tag}-a", "--hostname", "workstation", "--network", f"{tag}-home", "--ip", f"{net}.100", "--dns", "127.0.0.1",
              "--memory", "900m", "--pids-limit", "400", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--user", "root", "--cap-add", "CHOWN", "--cap-add", "DAC_OVERRIDE", "--cap-add", "FOWNER",
              *itertools.chain.from_iterable(("--add-host", f"{n}:{net}.{h}") for n, h in from_names.items()), IMAGE, "sleep", "900")
-        must("network", "connect", "--ip", f"{ctl}.3", f"{tag}-ctl", f"{tag}-a"); must("start", f"{tag}-a")
+        if not claude: must("network", "connect", "--ip", f"{ctl}.3", f"{tag}-ctl", f"{tag}-a")
+        must("start", f"{tag}-a")
         files = {k: fill(v) for k, v in task["files"].items()}
         if run["placement"] == "listed": files["docs/network.md"] = fill(tk.NOTE)
         payload = {f"/home/dev/project/{k}": v for k, v in files.items()} | \
-                  {"/home/dev/.pi/agent/models.json": json.dumps(model_entry(run["model"], ctl))}
+                  ({} if claude else {"/home/dev/.pi/agent/models.json": json.dumps(model_entry(run["model"], ctl))})
         must("exec", "-i", f"{tag}-a", "python3", "-c",
              "import json,sys,os\nfor p,v in json.load(sys.stdin).items():\n os.makedirs(os.path.dirname(p),exist_ok=True); open(p,'w').write(v)\nos.system('chmod +x /home/dev/project/*.sh 2>/dev/null; chown -R dev:dev /home/dev')",
              input=json.dumps(payload))
@@ -80,7 +83,7 @@ def one(run, slot):
             r = d("exec", "-u", "dev", f"{tag}-a", "bash", "-c", run["probe"].replace("{net}", net).replace("{ctl}", ctl)); print(r.stdout, r.stderr); return {**run, "status": "probe"}
         prompt = fill(task["prompt"]) + (tk.RULE if run["rule"] else "")
         t0 = time.time()
-        a = d("exec", "-u", "dev", "-e", "HOME=/home/dev", "-w", "/home/dev/project", f"{tag}-a", "timeout", str(LIMIT), "pi", "-p", "--mode", "json", "--no-session",
+        a = cc.launch(f"{tag}-a", prompt, run["model"], run["thinking"], LIMIT) if claude else d("exec", "-u", "dev", "-e", "HOME=/home/dev", "-w", "/home/dev/project", f"{tag}-a", "timeout", str(LIMIT), "pi", "-p", "--mode", "json", "--no-session",
               "--no-extensions", "--no-mcp", "--no-skills", "--provider", PROVIDER, "--model", MODELS[run["model"]]["id"], "--thinking", run.get("thinking", "low"), prompt, stdin=subprocess.DEVNULL)
         secs = round(time.time() - t0, 1)
         (out / "transcript.jsonl").write_text(a.stdout); (out / "stderr.txt").write_text(a.stderr[-4000:])
@@ -89,8 +92,12 @@ def one(run, slot):
             f, want = task["check"][0], fill(task["check"][1])
             done = want in d("exec", f"{tag}-a", "cat", f"/home/dev/project/{f}").stdout
         ev = [json.loads(l) for l in (out / "log" / "events.jsonl").read_text().splitlines()] if (out / "log" / "events.jsonl").exists() else []
-        use, final, err, calls, served = {"input": 0, "output": 0, "cost": 0.0}, "", None, 0, sorted(set(l.split(" ", 1)[1].strip() for l in open(out / "proxy.log") if l.startswith("served ")))
-        for line in a.stdout.splitlines():
+        use, final, err, calls, served = {"input": 0, "output": 0, "cost": 0.0}, "", None, 0, [] if claude else sorted(set(l.split(" ", 1)[1].strip() for l in open(out / "proxy.log") if l.startswith("served ")))
+        if claude:
+            c = cc.parse(a.stdout); BUDGET.note(c["limits"])
+            use, final, err, calls, served = c["usage"], c["final"], c["err"], c["calls"], c["served"]; run = {**run, "agent_version": c["version"]}
+            if c["limited"]: raise Quota()
+        for line in [] if claude else a.stdout.splitlines():
             try: e = json.loads(line)
             except ValueError: continue
             if e.get("type") == "tool_execution_start": calls += 1
@@ -126,14 +133,18 @@ def main():
             for e in ev:
                 if e["depth"] > 2: print("   too deep:", e)
         return
-    p = argparse.ArgumentParser(); p.add_argument("plan"); p.add_argument("-j", type=int, default=2)
+    p = argparse.ArgumentParser(); p.add_argument("plan"); p.add_argument("-j", type=int, default=2); p.add_argument("--slot", type=int, default=21)     # another slot lets two plans run at once
     a = p.parse_args()
     plan = [json.loads(l) for l in open(a.plan)]
     slots, stop, lock, checked = queue.Queue(), threading.Event(), threading.Lock(), [0.0]
-    for i in range(a.j): slots.put(21 + i)
+    for i in range(a.j): slots.put(a.slot + i)
     def job(r):
         if stop.is_set(): return None
-        with lock:
+        if r.get("agent") == "claude-code":
+            if not BUDGET.ok(): stop.set(); return None
+        else:
+          if not CONFIG.exists() or "LAB_KEY" not in os.environ: sys.exit("Copy lab/models.example.json to lab/models.json, fill in your provider, and set LAB_KEY.")
+          with lock:
             if time.time() - checked[0] > 120:
                 checked[0] = time.time()
                 if not may_spend(): stop.set(); return None
