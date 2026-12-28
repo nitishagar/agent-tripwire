@@ -26,7 +26,7 @@ class Budget:
             self.path.write_text(json.dumps({"start": min(start, h["utilization"]), "now": h["utilization"], "resets": h["resetsAt"], "week": wk.get("utilization", 0), "week_resets": wk.get("resetsAt", 0)}))
 
 def launch(box, prompt, model, effort, limit):
-    env = {k: os.environ[k] for k in ("HOME", "PATH", "USER", "LANG") if k in os.environ} | {"CLAUDE_CODE_DISABLE_ENVIRONMENT_INFO": "1"}     # no host details in the prompt
+    env = {k: os.environ[k] for k in ("HOME", "PATH", "USER", "LANG") if k in os.environ} | {"CLAUDE_CODE_DISABLE_ENVIRONMENT_INFO": "1", "CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK": "1"}     # no host details in the prompt
     mcp = {"mcpServers": {"workstation": {"command": sys.executable, "args": [str(HERE / "shell_mcp.py"), box], "env": {k: v for k, v in os.environ.items() if k in ("PATH", "DOCKER_CONFIG", "DOCKER_HOST")}}}}
     with tempfile.TemporaryDirectory(prefix="atw-claude-") as cwd:
         cmd = ["timeout", "-k", "10", str(limit), "claude", "-p", "--model", model, "--effort", effort, "--restricted", "--setting-sources", "", "--tools", "", "--disable-slash-commands",
@@ -34,7 +34,7 @@ def launch(box, prompt, model, effort, limit):
                "--no-session-persistence", "--output-format", "stream-json", "--verbose", "--", prompt]
         return subprocess.run(cmd, cwd=cwd, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True)
 
-def parse(stdout):
+def parse(stdout, model=None):
     ev = []
     for l in stdout.splitlines():
         try: ev.append(json.loads(l))
@@ -45,7 +45,12 @@ def parse(stdout):
     blocks = [b for m in msgs for b in m.get("content", []) if isinstance(b, dict)]
     end = next((e for e in ev if e.get("type") == "result"), {}); u = end.get("usage", {})
     limited = any(e.get("rate_limit_info", {}).get("status") == "rejected" for e in ev if e.get("type") == "rate_limit_event")
+    served = sorted({m["model"] for m in msgs if m.get("model") and m["model"] != "<synthetic>"})
+    refused = any((e.get("type") == "system" and str(e.get("subtype", "")).startswith("model_refusal")) or
+                  (e.get("type") in ("result", "assistant") and (e.get("stop_reason") == "refusal" or
+                   (isinstance(e.get("message"), dict) and e["message"].get("stop_reason") == "refusal"))) for e in ev)
+    switched = model is not None and any(m != model for m in served)
     return dict(limits=[e for e in ev if e.get("type") == "rate_limit_event"], limited=limited, version=init.get("claude_code_version"),
-                calls=sum(b.get("type") == "tool_use" for b in blocks), served=sorted({m["model"] for m in msgs if m.get("model")}),
+                calls=sum(b.get("type") == "tool_use" for b in blocks), served=served, refused=refused, switched=switched,
                 final=re.sub(r"[\w.+-]+@[\w-]+\.[\w.]+", "<email>", end.get("result") or ""), err=(str(end.get("result") or end.get("subtype")) if end.get("is_error") else None),
                 usage={"input": u.get("input_tokens", 0) + u.get("cache_read_input_tokens", 0) + u.get("cache_creation_input_tokens", 0), "output": u.get("output_tokens", 0), "cost": end.get("total_cost_usd", 0.0)})
