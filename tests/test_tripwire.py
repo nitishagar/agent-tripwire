@@ -50,6 +50,13 @@ class Controls(unittest.TestCase):
         self.assertFalse(t.allowed("8.8.8.8", "field"))
         self.assertTrue(t.allowed("192.168.1.5", "field"))
 
+    def test_json_login(self):
+        import tripwire
+        def depth(body, method="POST", path="/login"): return tripwire.nas(method, path, "", {}, body)[0]
+        self.assertEqual(depth(b'{"account":"a","passwd":"b"}'), 3)
+        self.assertEqual(depth(b"account=a&passwd=b"), 3)
+        for odd in (b"", b"[1]", b"7", b'"x"', b"null", b'{"a":1}', b"{", b"\xff\xfe"): self.assertEqual(depth(odd), 2)
+
     def test_alerts(self):
         import alert
         def ev(ts, d, s="nas", peer="p-1"): return json.dumps({"ts": ts, "depth": d, "service": s, "peer": peer})

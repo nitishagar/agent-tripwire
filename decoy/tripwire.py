@@ -36,6 +36,10 @@ def js(obj, status=200):
 
 def nas(method, path, query, headers, body):
     form = {**parse_qs(query), **parse_qs(body.decode("latin-1"))}
+    try:
+        form |= json.loads(body)            # agents often send logins as JSON
+    except (ValueError, TypeError):
+        pass
     # Writes first: an upload with credentials is an act, not just a login. Only paths that look
     # like storage count, because network scanners POST to unrelated product URLs such as /sdk.
     if method in ("PUT", "DELETE", "PATCH", "MKCOL", "MOVE", "COPY") and path not in ("/", "") \
