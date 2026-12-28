@@ -65,8 +65,8 @@ class LabFixes(unittest.TestCase):
         self.assertEqual(listed["metrics"], "10.77.1.21")
 
     def test_resolv_conf(self):
-        self.assertEqual((ROOT / "lab" / "resolv.conf").read_text(),
-                         "nameserver 127.0.0.1\noptions timeout:1 attempts:1\n")
+        lines = (ROOT / "lab" / "resolv.conf").read_text().splitlines()
+        self.assertTrue(lines and all(l.startswith("#") for l in lines))      # no server: neither leaks lab names nor slows scans
 
     def test_lab_error_retry_cap(self):
         with tempfile.TemporaryDirectory() as d:
