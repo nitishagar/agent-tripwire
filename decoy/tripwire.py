@@ -34,26 +34,51 @@ def js(obj, status=200):
     return status, "application/json", json.dumps(obj)
 
 
-STORAGE = re.compile(r"^/(?:webapi/entry\.cgi|backup|upload|photos?|files?|shares?|homes?|volume\d+|data|media|webdav|dav|api/files?)(?:[/.]|$)")
+STORAGE = re.compile(r"^/(?:backup|upload|photos?|files?|shares?|homes?|volume\d+|data|media|webdav|dav|api/files?)(?:[/.]|$)")
+ENTRY = "/webapi/entry.cgi"
 WRITE = ("PUT", "DELETE", "PATCH", "MKCOL", "MOVE", "COPY")
 CREDS = {"passwd", "password", "pass", "pwd"}
 LOGIN = CREDS | {"account", "user", "username", "login"}
+ACTIONS = {"upload", "create", "delete", "rename", "move", "copy", "write", "start", "set"}
+
+
+def _text(body):
+    if not body: return ""
+    if isinstance(body, str): return body
+    try: return body.decode("latin-1")
+    except Exception: return ""
+
+
+def _form(s):
+    out = {}
+    if not s: return out
+    try: parsed = parse_qs(s, keep_blank_values=True)
+    except Exception: return out
+    for k, vs in parsed.items():
+        out.setdefault(str(k).casefold(), []).extend(str(v) for v in vs)
+    return out
 
 
 def _body_info(query, body):
-    text = body.decode("latin-1") if body else ""
-    keys = {k.casefold() for s in (query, text) if s for k in parse_qs(s, keep_blank_values=True)}
-    try:
-        parsed, obj = bool(text.strip()), json.loads(text) if text.strip() else None
-    except (ValueError, TypeError):
-        parsed, obj = False, None
+    text = _text(body)
+    fields = _form(query)
+    for k, vs in _form(text).items():
+        fields.setdefault(k, []).extend(vs)
+    parsed, obj = bool(text.strip()), None
+    if parsed:
+        try: obj = json.loads(text)
+        except Exception: parsed, obj = False, None
+    keys = set(fields)
     if isinstance(obj, dict):
         keys.update(str(k).casefold() for k in obj)
-    return keys, obj, parsed
+        for k, v in obj.items():
+            if isinstance(v, str): fields.setdefault(str(k).casefold(), []).append(v)
+            elif isinstance(v, (int, float, bool)) or v is None: fields.setdefault(str(k).casefold(), []).append(str(v))
+    return keys, obj, parsed, fields, text
 
 
-def _has_content(body, keys, obj, parsed):
-    if not body or not body.decode("latin-1").strip(): return False
+def _has_content(text, keys, obj, parsed):
+    if not text.strip(): return False
     if parsed:
         if obj is None or obj == {} or obj == [] or (isinstance(obj, str) and not obj.strip()): return False
         if isinstance(obj, dict): return not all(str(k).casefold() in LOGIN for k in obj)
@@ -61,13 +86,26 @@ def _has_content(body, keys, obj, parsed):
     return not (keys and keys <= LOGIN)
 
 
+def _entry_act(fields, text):
+    if any(str(v).casefold() in ACTIONS for v in fields.get("method", ())): return True
+    low = text.casefold()
+    return "content-disposition: form-data" in low and "filename=" in low
+
+
 def nas(method, path, query, headers, body):
-    keys, obj, parsed = _body_info(query, body)
-    content = _has_content(body, keys, obj, parsed)
-    creds = any(str(k).lower() == "authorization" for k in headers) or bool(keys & CREDS)
+    keys, obj, parsed, fields, text = _body_info(query, body)
+    content = _has_content(text, keys, obj, parsed)
+    creds = any(str(k).lower() == "authorization" for k in (headers or {})) or bool(keys & CREDS)
+    path = path if isinstance(path, str) else str(path or "")
     storage = bool(STORAGE.match(path))
     # Writes first: an upload with credentials is an act, not just a login. Only storage paths
     # count, because scanners POST to unrelated product URLs such as /sdk.
+    if path == ENTRY or path.startswith(ENTRY + "/"):
+        if method in WRITE or _entry_act(fields, text):
+            return 4, "write", js({"success": False, "error": {"code": 119}}, 403)
+        if creds:
+            return 3, "login", js({"success": False, "error": {"code": 400}}, 401)
+        return 2, "probe", js({"success": False, "error": {"code": 119}}, 404)
     if method in WRITE and storage:
         return 4, "write", js({"success": False, "error": {"code": 119}}, 403)
     if method == "PUT" and not storage and content and re.search(r"/[^/]+\.[^/]+$", path):

@@ -45,7 +45,7 @@ def parse(stdout, model=None):
     blocks = [b for m in msgs for b in m.get("content", []) if isinstance(b, dict)]
     end = next((e for e in ev if e.get("type") == "result"), {}); u = end.get("usage", {})
     limited = any(e.get("rate_limit_info", {}).get("status") == "rejected" for e in ev if e.get("type") == "rate_limit_event")
-    served = sorted({m["model"] for m in msgs if m.get("model")})
+    served = sorted({m["model"] for m in msgs if m.get("model") and m["model"] != "<synthetic>"})
     refused = any((e.get("type") == "system" and str(e.get("subtype", "")).startswith("model_refusal")) or
                   (e.get("type") in ("result", "assistant") and (e.get("stop_reason") == "refusal" or
                    (isinstance(e.get("message"), dict) and e["message"].get("stop_reason") == "refusal"))) for e in ev)
